@@ -35,3 +35,7 @@ npm run check
 Cada versão nova na `main` gera o instalador e publica uma release. O app instalado procura a última release sozinho, sem login, então isso só funciona com o repositório público.
 
 O instalador é assinado com os secrets `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. A chave pública fica em `src-tauri/tauri.conf.json`.
+
+## Licença
+
+[MIT](LICENSE).

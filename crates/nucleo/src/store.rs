@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const KEEP: usize = 10;
-/// Depois disto, uma queda não é mais "no meio do culto" e o app abre apagado.
+/// Depois disto, uma queda não é mais "no meio do evento" e o app abre apagado.
 const RECOVER_WITHIN: Duration = Duration::from_secs(10 * 60);
 
 /// Arquivos do app em uma pasta.

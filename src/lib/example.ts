@@ -17,7 +17,7 @@ export const emptyShow = (): Show => ({
   view: "controls",
 });
 
-// Palco parecido com o da igreja, para conhecer o app. Os endereços são inventados.
+// Palco de exemplo, para conhecer o app. Os endereços são inventados.
 export function example(base: Show): { show: Show; live: Live } {
   const show: Show = { ...emptyShow(), connection: base.connection };
   const live: Live = { master: 1, blackout: false, devices: {}, controls: {} };

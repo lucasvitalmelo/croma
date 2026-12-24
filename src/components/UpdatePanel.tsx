@@ -35,7 +35,7 @@ function UpdatePanel({ version, status, news, onCheck, onInstall, onNewsSeen }: 
   return (
     <>
       <h2>Atualização</h2>
-      <p>{`Você usa a versão ${version}. Instalar uma nova reinicia o app e apaga as luzes, então deixe para depois do culto.`}</p>
+      <p>{`Você usa a versão ${version}. Instalar uma nova reinicia o app e apaga as luzes, então deixe para depois do evento.`}</p>
       <p role="status">{describe(status)}</p>
       {status.state === "downloaded" ? (
         <button onClick={onInstall}>Reiniciar e instalar</button>
