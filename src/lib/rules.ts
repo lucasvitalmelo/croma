@@ -192,4 +192,5 @@ export function removeDevices(show: Show, ids: string[]): void {
   show.devices = show.devices.filter((d) => !ids.includes(d.id));
   for (const group of [...show.controls, ...show.shortcuts]) group.devices = group.devices.filter((id) => !ids.includes(id));
   for (const position of show.positions) for (const id of ids) delete position.values[id];
+  for (const scene of show.scenes) for (const id of ids) delete scene.devices[id];
 }

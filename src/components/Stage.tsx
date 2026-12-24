@@ -1,7 +1,13 @@
-import { useRef, useState, type JSX, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type JSX, type PointerEvent } from "react";
 import { KINDS, blend, can, clamp, css, liveOf, membersOf, nearLine, place, visibleColor, visibleLevel } from "../lib/rules";
-import { change, get, loadExample, newLine, newShortcut, open, pickingMembers, select, setMembers, snap, startAdding, toggle, update, useStore } from "../lib/store";
+import { change, get, loadExample, newLine, newShortcut, open, pickingMembers, select, setLive, setMembers, snap, startAdding, toggle, update, useStore } from "../lib/store";
 import type { Device, Line } from "../lib/types";
+import DeviceIcon from "./DeviceIcon";
+import Icon from "./Icon";
+import ShortcutIcon from "./ShortcutIcon";
+
+// O mesmo tempo do fade do Rust (BLACKOUT_FADE) e da transição de .fading no CSS.
+const BLACKOUT_FADE = 1000;
 
 interface Drag {
   rect: DOMRect;
@@ -20,8 +26,19 @@ function Stage(): JSX.Element {
   const { show, live, selected, editing, panel, held, identify, hotLine } = useStore();
   const drag = useRef<Drag | null>(null);
   const [lasso, setLasso] = useState<Drag["box"]>();
+  // Só durante o fade: fora dele, o palco acompanha os faders sem atraso.
+  const [fading, setFading] = useState(false);
+  const fadeEnd = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(fadeEnd.current), []);
   const { devices, lines, shortcuts } = show;
   const empty = !editing && !devices.length && !lines.length;
+
+  function toggleBlackout(): void {
+    setFading(true);
+    clearTimeout(fadeEnd.current);
+    fadeEnd.current = setTimeout(() => setFading(false), BLACKOUT_FADE);
+    setLive((next) => void (next.blackout = !next.blackout));
+  }
 
   function down(e: PointerEvent<HTMLDivElement>): void {
     const target = e.target as Element;
@@ -131,35 +148,48 @@ function Stage(): JSX.Element {
   const count = selected.length;
   return (
     <section id="sSec" aria-label="Palco">
-      <div className="bar">
-        <h2>Palco</h2>
-        <small aria-live="polite">
-          {count ? `${count} ${count > 1 ? "selecionados" : "selecionado"}` : devices.length ? "Toque ou arraste para selecionar" : ""}
-        </small>
-        <span className="sp" />
-        {devices.length > 0 &&
-          shortcuts.map((s) => (
-            <button
-              key={s.id}
-              aria-pressed={panel?.kind === "shortcut" && panel.id === s.id}
-              onClick={() => (editing ? open({ kind: "shortcut", id: s.id }) : select(membersOf(get().show, s)))}
-            >
-              {s.name}
-            </button>
-          ))}
-        {editing && devices.length > 0 && <button className="tag" onClick={newShortcut}>+ Atalho</button>}
-        {!editing && count > 0 && <button onClick={() => select([])}>Limpar</button>}
+      <div className="bar" id="top">
+        <div className="side">
+          <h2>Palco</h2>
+          <small aria-live="polite">
+            {count ? `${count} ${count > 1 ? "selecionados" : "selecionado"}` : devices.length ? "Toque ou arraste para selecionar" : ""}
+          </small>
+          {!editing && count > 0 && (
+            <button className="sq" title="Limpar seleção" aria-label="Limpar seleção" onClick={() => select([])}><Icon name="clear" /></button>
+          )}
+        </div>
+        <button id="black" aria-pressed={live.blackout} onClick={toggleBlackout}>
+          <Icon name="blackout" />
+          {live.blackout ? "Blackout ligado" : "Blackout"}
+        </button>
+        <div id="keys">
+          {devices.length > 0 &&
+            shortcuts.map((s) => (
+              <button
+                key={s.id}
+                aria-pressed={panel?.kind === "shortcut" && panel.id === s.id}
+                onClick={() => (editing ? open({ kind: "shortcut", id: s.id }) : select(membersOf(get().show, s)))}
+              >
+                <ShortcutIcon name={s.icon} />
+                {s.name}
+              </button>
+            ))}
+          {editing && devices.length > 0 && (
+            <button className="tag sq" title="Novo atalho" aria-label="Novo atalho" onClick={newShortcut}><Icon name="shortcut" /></button>
+          )}
+        </div>
       </div>
       {editing && (
         <div className="bar" id="tools">
-          <button className="pri" onClick={startAdding}>+ Dispositivo</button>
-          <button onClick={newLine}>+ Linha</button>
+          <button className="pri" onClick={startAdding}><Icon name="add" />Dispositivo</button>
+          <button onClick={newLine}><Icon name="line" />Linha</button>
           <small>Perto de uma linha, o dispositivo encaixa sozinho.</small>
         </div>
       )}
       <div
         id="stage"
         data-testid="stage"
+        className={`${live.blackout ? "dark" : ""} ${fading ? "fading" : ""}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -213,8 +243,8 @@ function Stage(): JSX.Element {
                 tap(d.id);
               }}
             >
-              <i style={{ background: `radial-gradient(rgba(${color},${(can.smoke(d) ? 0.5 : 0.75) * level}),transparent 68%)` }} />
-              <u style={{ background: css(blend([27, 29, 31], color, level)) }} />
+              <i style={{ background: `radial-gradient(rgba(${color},${can.smoke(d) ? 0.5 : 0.75}),transparent 68%)`, opacity: level }} />
+              <DeviceIcon kind={d.kind} color={css(blend([18, 20, 21], color, level))} />
               <span>{d.label}</span>
             </button>
           );

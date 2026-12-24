@@ -1,4 +1,5 @@
 use crate::config::Device;
+use crate::live::DeviceLive;
 use crate::patch::{self, PatchError};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -34,6 +35,9 @@ pub struct Shortcut {
     pub devices: Vec<String>,
     /// O atalho "Todos": inclui sozinho todas as luzes.
     pub all: bool,
+    /// Nome do desenho, que só a tela conhece. Montagens até a 0.1.0 não têm este campo.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -51,6 +55,17 @@ pub struct Position {
     pub name: String,
     /// Pan e tilt de cada dispositivo, porque cada um aponta de um lugar.
     pub values: HashMap<String, [f64; 2]>,
+}
+
+/// Foto do palco todo: o estado de cada luz e a posição de cada fader.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Scene {
+    pub id: String,
+    pub name: String,
+    /// Transição, em segundos.
+    pub fade: f32,
+    pub devices: HashMap<String, DeviceLive>,
+    pub controls: HashMap<String, f32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -76,6 +91,9 @@ pub struct Show {
     pub controls: Vec<Control>,
     pub colors: Vec<[u8; 3]>,
     pub positions: Vec<Position>,
+    /// Montagens até a 0.1.0 não têm cenas.
+    #[serde(default)]
+    pub scenes: Vec<Scene>,
     pub connection: Connection,
     pub view: View,
 }
@@ -91,6 +109,7 @@ impl Default for Show {
                 name: "Todos".into(),
                 devices: Vec::new(),
                 all: true,
+                icon: Some("all".into()),
             }],
             controls: vec![Control {
                 id: "geral".into(),
@@ -111,6 +130,7 @@ impl Default for Show {
                 [255, 0, 150],
             ],
             positions: Vec::new(),
+            scenes: Vec::new(),
             connection: Connection {
                 ip: None,
                 universes: [0, 1],
@@ -201,6 +221,20 @@ pub mod tests {
                 name: "Centro".into(),
                 values: [("a".to_string(), [0.5, 0.25])].into(),
             }],
+            scenes: vec![Scene {
+                id: "c".into(),
+                name: "Abertura".into(),
+                fade: 2.0,
+                devices: [(
+                    "a".to_string(),
+                    DeviceLive {
+                        level: 0.7,
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+                controls: [("geral".to_string(), 0.3)].into(),
+            }],
             ..Show::default()
         }
     }
@@ -209,6 +243,19 @@ pub mod tests {
     fn vai_e_volta_do_arquivo_sem_perda() {
         let text = serde_json::to_string_pretty(&sample()).unwrap();
         assert_eq!(Show::parse(&text), Ok(sample()));
+    }
+
+    #[test]
+    fn abre_montagem_antiga_sem_icones_nem_cenas() {
+        let mut value = serde_json::to_value(sample()).unwrap();
+        value["shortcuts"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("icon")
+            .unwrap();
+        value.as_object_mut().unwrap().remove("scenes").unwrap();
+        let show = Show::parse(&value.to_string()).unwrap();
+        assert_eq!((&show.shortcuts[0].icon, show.scenes.len()), (&None, 0));
     }
 
     #[test]

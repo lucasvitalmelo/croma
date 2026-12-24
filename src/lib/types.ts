@@ -49,11 +49,14 @@ export interface Line {
   y2: number;
 }
 
+export type ShortcutIconName = Exclude<Kind, "other"> | "all" | "star" | "mic" | "music" | "people" | "sun";
+
 export interface Shortcut {
   id: string;
   name: string;
   devices: string[];
   all: boolean;
+  icon: ShortcutIconName | null;
 }
 
 export interface Control {
@@ -70,6 +73,16 @@ export interface Position {
   values: Record<string, [number, number]>;
 }
 
+// Foto do palco todo: o estado de cada luz e a posição de cada fader.
+export interface Scene {
+  id: string;
+  name: string;
+  // Transição, em segundos.
+  fade: number;
+  devices: Record<string, DeviceLive>;
+  controls: Record<string, number>;
+}
+
 export interface Connection {
   ip: string | null;
   universes: [number, number];
@@ -84,6 +97,7 @@ export interface Show {
   controls: Control[];
   colors: Rgb[];
   positions: Position[];
+  scenes: Scene[];
   connection: Connection;
   view: "controls" | "devices";
 }

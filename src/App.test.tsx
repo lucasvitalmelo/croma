@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import { emptyShow } from "./lib/example";
-import type { Show } from "./lib/types";
+import { get, select } from "./lib/store";
+import type { Show, UpdateStatus } from "./lib/types";
 
 const { api } = vi.hoisted(() => {
   const ok = () => vi.fn(() => Promise.resolve() as Promise<unknown>);
@@ -12,7 +13,7 @@ const { api } = vi.hoisted(() => {
       load: ok(), saveShow: ok(), setLive: ok(), hold: ok(), search: ok(), connect: ok(), disconnect: ok(),
       copies: ok(), makeCopy: ok(), readCopy: ok(), exportShow: ok(), importShow: ok(),
       getVersion: ok(), checkForUpdates: ok(), installUpdate: vi.fn(),
-      onLinkStatus: () => () => {}, onUpdateStatus: () => () => {},
+      onLinkStatus: () => () => {}, onUpdateStatus: vi.fn((_: (status: unknown) => void) => () => {}),
     },
   };
 });
@@ -117,6 +118,40 @@ it("excluir pede confirmação, e desfazer traz de volta", async () => {
   expect(screen.getByRole("slider", { name: "Intensidade Canhões" })).toBeTruthy();
 });
 
+it("tocar de novo no controle em edição sai dele", async () => {
+  await openExample();
+  await click("Editar");
+  const strip = screen.getByRole("slider", { name: "Intensidade Canhões" }).closest<HTMLElement>(".st")!;
+  const name = within(strip).getByRole("button", { name: "Canhões" });
+  for (const target of [name, button("Editar Canhões")]) {
+    await userEvent.click(target);
+    expect(screen.getByRole("heading", { name: "Controle" })).toBeTruthy();
+    await userEvent.click(target);
+    expect(screen.queryByRole("heading", { name: "Controle" })).toBeNull();
+    expect(button("Par LED P1").getAttribute("aria-pressed")).toBe("false");
+  }
+});
+
+it("arrastar o controle em edição troca o lugar sem sair dele", async () => {
+  await openExample();
+  await click("Editar");
+  await click("Editar Canhões");
+  const strip = (label: string) => screen.getByRole("slider", { name: `Intensidade ${label}` }).closest<HTMLElement>(".st")!;
+  const name = within(strip("Canhões")).getByRole("button", { name: "Canhões" });
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => strip("Beams");
+  try {
+    fireEvent.pointerDown(name);
+    fireEvent.pointerMove(name, { clientX: 10 });
+    fireEvent.pointerUp(name);
+    fireEvent.click(name);
+  } finally {
+    document.elementFromPoint = original;
+  }
+  expect(screen.getByRole("heading", { name: "Controle" })).toBeTruthy();
+  await waitFor(() => expect(saved().controls.slice(-3).map((c) => c.name)).toEqual(["Beams", "Canhões", "Fumaça"]));
+});
+
 it("o atalho Todos não pode ser excluído", async () => {
   await openExample();
   await click("Editar");
@@ -164,4 +199,89 @@ it("não troca a montagem se a cópia de segurança falhar", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Usar" }));
   expect(await screen.findByText("disco cheio")).toBeTruthy();
   expect(button("Par LED P1")).toBeTruthy();
+});
+
+it("o Blackout fica no palco e apaga as luzes sem mexer nos faders", async () => {
+  await openExample();
+  const light = () => Number(button("Par LED P1").dataset.level);
+  const fader = () => screen.getByRole("slider", { name: "Intensidade Canhões" }).getAttribute("aria-valuenow");
+  const [lit, before] = [light(), fader()];
+  expect(lit).toBeGreaterThan(0);
+  await userEvent.click(within(screen.getByRole("region", { name: "Palco" })).getByRole("button", { name: "Blackout" }));
+  expect(light()).toBe(0);
+  // O palco apaga aos poucos, como a luz, e depois volta a seguir os faders na hora.
+  const stage = screen.getByTestId("stage");
+  expect(stage.classList.contains("fading")).toBe(true);
+  await waitFor(() => expect(stage.classList.contains("fading")).toBe(false), { timeout: 2000 });
+  expect(fader()).toBe(before);
+  await waitFor(() => expect(api.setLive).toHaveBeenLastCalledWith(expect.objectContaining({ blackout: true })));
+  await click("Blackout ligado");
+  expect(light()).toBe(lit);
+});
+
+it("o ícone de Ajustes avisa quando a atualização está pronta", async () => {
+  await openExample();
+  const send = vi.mocked(api.onUpdateStatus).mock.lastCall![0];
+  const status: UpdateStatus = { state: "downloaded", version: "9.9.9", notes: "" };
+  act(() => send(status));
+  await click("Ajustes: atualização pronta");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+it("escolhe o ícone de um atalho, e desfazer volta ao anterior", async () => {
+  await openExample();
+  await click("Editar");
+  await click("Todos");
+  const icon = () => saved().shortcuts.find((s) => s.all)?.icon;
+  await click("Ícone Estrela");
+  expect(button("Ícone Estrela").getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => expect(icon()).toBe("star"));
+  await click("Sem ícone");
+  await waitFor(() => expect(icon()).toBeNull());
+  expect(button("Todos").querySelector("svg")).toBeNull();
+  await click("Desfazer");
+  await waitFor(() => expect(icon()).toBe("star"));
+  expect(button("Todos").querySelector("svg")).toBeTruthy();
+});
+
+it("o atalho criado com um tipo só já nasce com o ícone dele", async () => {
+  await openExample();
+  await click("Editar");
+  const beams = get().show.devices.filter((d) => d.kind === "beam").map((d) => d.id);
+  act(() => select(beams));
+  await click("Novo atalho");
+  await waitFor(() => expect(saved().shortcuts.slice(-1)[0]).toMatchObject({ devices: beams, icon: "beam" }));
+});
+
+it("grava uma cena e depois aplica com um toque", async () => {
+  await openExample();
+  const spots = () => screen.getByRole("slider", { name: "Intensidade Canhões" });
+  fireEvent.keyDown(spots(), { key: "End" });
+  await click("Gravar cena");
+  const name = screen.getByLabelText("Nome");
+  await userEvent.clear(name);
+  await userEvent.type(name, "Final");
+  await userEvent.selectOptions(screen.getByLabelText("Transição"), "Na hora");
+  await click("Gravar");
+  expect(button("Cena Final").getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => expect(saved().scenes.slice(-1)[0]).toMatchObject({ name: "Final", fade: 0 }));
+  fireEvent.keyDown(spots(), { key: "Home" });
+  expect(button("Cena Final").getAttribute("aria-pressed")).toBe("false");
+  await click("Cena Final");
+  expect(spots().getAttribute("aria-valuenow")).toBe("100");
+});
+
+it("na edição, a cena é renomeada, regravada e excluída, sem mudar a luz ao tocar", async () => {
+  await openExample();
+  await click("Editar");
+  const spots = () => screen.getByRole("slider", { name: "Intensidade Canhões" });
+  await click("Editar cena Fala");
+  expect(spots().getAttribute("aria-valuenow")).toBe("50");
+  const canhoes = get().show.controls.find((c) => c.name === "Canhões")!.id;
+  await click("Regravar com o palco de agora");
+  await click("Regravar");
+  await waitFor(() => expect(saved().scenes.find((s) => s.name === "Fala")?.controls[canhoes]).toBe(0.5));
+  await click("Excluir cena");
+  await click("Excluir");
+  await waitFor(() => expect(saved().scenes.map((s) => s.name)).toEqual(["Colorida", "Azul"]));
 });
