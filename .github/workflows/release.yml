@@ -1,0 +1,92 @@
+name: Release
+
+# Todo merge na main com versão nova no package.json vira release: o CI cria a tag,
+# gera o instalador e publica. Merge sem versão nova (ex.: só docs) não faz nada.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Uma release por vez, na ordem dos merges.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Ver se a versão já foi lançada
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          # releases/tags só enxerga releases publicadas; rascunho de uma execução que falhou não conta.
+          if gh api "repos/${{ github.repository }}/releases/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION já existe; nada para lançar."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.new == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.version.outputs.new == 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.new == 'true'
+        with:
+          workspaces: |
+            .
+            src-tauri
+
+      - run: npm ci
+        if: steps.version.outputs.new == 'true'
+
+      - name: Gerar instalador
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        env:
+          UPDATER_REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name não configurado"
+              exit 1
+            fi
+          done
+          npm run tauri build -- --bundles nsis
+
+      # A release nasce como rascunho: o app só enxerga releases publicadas, então nenhum
+      # app instalado vê esta versão antes do instalador e do latest.json estarem anexados.
+      - name: Publicar release
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          DIR=src-tauri/target/release/bundle/nsis
+          node scripts/release-notes.ts "${TAG#v}" > release-notes.md
+          # Sobra de uma execução que falhou no meio (só pode ser rascunho: a publicada pula o job).
+          gh release delete "$TAG" --yes > /dev/null 2>&1 || true
+          gh release create "$TAG" "$DIR"/*-setup.exe "$DIR"/*-setup.exe.sig \
+            --draft --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md
+          node scripts/make-latest-json.mjs "$TAG" "${{ github.repository }}"
+          gh release upload "$TAG" latest.json --clobber
+          gh release edit "$TAG" --draft=false --latest

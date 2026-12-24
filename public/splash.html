@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
+    <title>Croma</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d0f13;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .symbol {
+        isolation: isolate;
+      }
+      .symbol path {
+        mix-blend-mode: screen;
+        animation: on 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+      }
+      .word {
+        fill: none;
+        stroke: #eef1f6;
+        stroke-width: 3;
+        animation: up 0.7s 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+      }
+      @keyframes on {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes up {
+        from {
+          opacity: 0;
+          transform: translateY(16px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .symbol path,
+        .word {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Letras em vetor: a abertura precisa funcionar sem internet e sem a fonte instalada. -->
+    <svg viewBox="0 0 640 360" role="img" aria-label="Croma">
+      <defs><linearGradient id="f0" gradientUnits="userSpaceOnUse" x1="-26" y1="-28" x2="14" y2="28"><stop stop-color="#ff4256"/><stop offset="1" stop-color="#ff4256" stop-opacity=".42"/></linearGradient><linearGradient id="f1" gradientUnits="userSpaceOnUse" x1="0" y1="-28" x2="0" y2="28"><stop stop-color="#22d67b"/><stop offset="1" stop-color="#22d67b" stop-opacity=".42"/></linearGradient><linearGradient id="f2" gradientUnits="userSpaceOnUse" x1="26" y1="-28" x2="-14" y2="28"><stop stop-color="#3f6dff"/><stop offset="1" stop-color="#3f6dff" stop-opacity=".42"/></linearGradient></defs>
+      <g class="symbol" transform="translate(164 180) scale(2.1)">
+        <path d="M-30 -28H-22L31 28H-3z" fill="url(#f0)" style="animation-delay: 0.20s" />
+        <path d="M-4 -28H4L17 28H-17z" fill="url(#f1)" style="animation-delay: 0.42s" />
+        <path d="M22 -28H30L3 28H-31z" fill="url(#f2)" style="animation-delay: 0.64s" />
+      </g>
+      <g class="word"><g transform="translate(266 207)">
+        <path d="M51.3 -46.5A27.1 27.1 0 1 0 51.3 -8.5" />
+        <path d="M62.5 0V-38.5M62.5 -21.5C62.5 -31 68 -37.1 76.5 -37.1C80.5 -37.1 84 -35.8 86.2 -33.2" />
+        <circle cx="110" cy="-18.75" r="18.4" />
+        <path d="M138 0V-38.5M138 -23.5A13.6 13.6 0 0 1 165.2 -23.5V0M165.2 -23.5A13.6 13.6 0 0 1 192.4 -23.5V0" />
+        <circle cx="221.3" cy="-18.75" r="18.4" />
+        <path d="M239.7 0V-38.5" />
+      </g></g>
+    </svg>
+  </body>
+</html>

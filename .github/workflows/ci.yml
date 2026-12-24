@@ -1,0 +1,42 @@
+name: CI
+
+# Roda em todo PR para a main. Configure a proteção da main para exigir este check (ver README).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # O check-release compara a versão com a main.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            src-tauri
+
+      - run: npm ci
+
+      # Versão + CHANGELOG, build, testes do front e do Rust: o mesmo comando que se roda local.
+      - run: npm run check
+        env:
+          BASE_REF: origin/${{ github.base_ref }}

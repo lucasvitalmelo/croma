@@ -1,0 +1,5 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# O app tem o próprio Cargo.lock e a própria pasta target.
+exclude = ["src-tauri"]

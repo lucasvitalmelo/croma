@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "mockups", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "4173", "--directory", "docs/mockups"], "port": 4173 },
+    { "name": "app-tela", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 1420 }
+  ]
+}

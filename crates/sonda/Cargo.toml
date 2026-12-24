@@ -1,0 +1,8 @@
+[package]
+name = "sonda"
+version = "0.1.0"
+edition = "2021"
+default-run = "sonda"
+
+[dependencies]
+nucleo = { path = "../nucleo" }
