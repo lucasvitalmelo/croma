@@ -3,6 +3,7 @@ import { can, css, liveOf, visibleColor } from "../lib/rules";
 import { change, get, moveStrips, newControl, open, select, snap, stripId, stripLevel, stripMembers, toggle, useStore, type Strip } from "../lib/store";
 import type { Control } from "../lib/types";
 import HoldButton from "./HoldButton";
+import Icon from "./Icon";
 
 const STEPS: Record<string, number> = { ArrowUp: 0.01, ArrowDown: -0.01, PageUp: 0.1, PageDown: -0.1, Home: -1, End: 1 };
 
@@ -15,10 +16,13 @@ function linked(strip: Strip): Strip[] {
 
 function StripView({ strip, order }: { strip: Strip; order: number }): JSX.Element {
   const { show, live, selected, editing, panel } = useStore();
+  const id = stripId(strip);
+  const current = panel?.kind === "control" && panel.id === id;
   const start = useRef<{ y: number; levels: [Strip, number][] } | null>(null);
   const reorder = useRef<"no" | "ready" | "moving">("no");
+  // Soltar um arrasto também dispara o clique, que não pode fechar o painel.
+  const dragged = useRef(false);
   const control = "control" in strip ? strip.control : null;
-  const id = stripId(strip);
   const name = "control" in strip ? strip.control.name : strip.device.label;
   const members = show.devices.filter((d) => stripMembers(strip).includes(d.id));
   const percent = Math.round(stripLevel(strip) * 100);
@@ -41,9 +45,15 @@ function StripView({ strip, order }: { strip: Strip; order: number }): JSX.Eleme
 
   function tapName(): void {
     if (control && editing) {
-      if (panel?.kind !== "control" || panel.id !== id) open({ kind: "control", id });
+      if (!dragged.current) toggleEdit();
+      else if (!current) open({ kind: "control", id });
+      dragged.current = false;
     } else if (control) select(control.devices);
     else toggle(id);
+  }
+
+  function toggleEdit(): void {
+    open(current ? null : { kind: "control", id });
   }
 
   // Arrastar o nome, na edição, troca o controle de lugar.
@@ -59,13 +69,13 @@ function StripView({ strip, order }: { strip: Strip; order: number }): JSX.Eleme
     if (group.indexOf(id) - group.indexOf(target.id) === (after ? 1 : -1)) return;
     if (reorder.current === "ready") snap();
     reorder.current = "moving";
+    dragged.current = true;
     change((s) => {
       const [moved] = s.controls.splice(s.controls.findIndex((c) => c.id === id), 1);
       s.controls.splice(s.controls.findIndex((c) => c.id === target.id) + (after ? 1 : 0), 0, moved);
     });
   }
 
-  const current = panel?.kind === "control" && panel.id === id;
   const on = !control && selected.includes(id);
   return (
     <div
@@ -80,6 +90,7 @@ function StripView({ strip, order }: { strip: Strip; order: number }): JSX.Eleme
           if (!control || !editing) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           reorder.current = "ready";
+          dragged.current = false;
         }}
         onPointerMove={dragName}
         onPointerUp={() => (reorder.current = "no")}
@@ -111,11 +122,12 @@ function StripView({ strip, order }: { strip: Strip; order: number }): JSX.Eleme
         <b />
       </div>
       {control && editing ? (
-        <button aria-label={`Editar ${name}`} onClick={() => open({ kind: "control", id })}>Editar</button>
+        <button aria-label={`Editar ${name}`} aria-pressed={current} onClick={toggleEdit}>Editar</button>
       ) : control?.master ? (
         <button aria-label={`${name} em 100%`} onClick={() => moveStrips([[strip, 1]])}>100%</button>
       ) : (
         <HoldButton name={`flash-${id}`} className="fl" label={`${smoke ? "Soltar" : "Flash"} ${name}`} ids={members.map((d) => d.id)}>
+          {control && <Icon name={smoke ? "smoke" : "flash"} />}
           {smoke ? "Soltar" : "Flash"}
         </HoldButton>
       )}

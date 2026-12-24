@@ -2,12 +2,12 @@ import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import { emptyShow, example, newId } from "./example";
 import { KINDS, can, clamp, freeAddress, liveOf, membersOf, moveControl, type Ability } from "./rules";
-import type { Channel, Control, Device, DeviceLive, Initial, Kind, LinkStatus, Live, Shortcut, Show } from "./types";
+import type { Channel, Control, Device, DeviceLive, Initial, Kind, LinkStatus, Live, Shortcut, ShortcutIconName, Show } from "./types";
 
 export type Panel =
   | { kind: "add" }
   | { kind: "multi" }
-  | { kind: "device" | "line" | "shortcut" | "control"; id: string };
+  | { kind: "device" | "line" | "shortcut" | "control" | "scene"; id: string };
 
 export interface Draft {
   kind: Kind;
@@ -43,6 +43,9 @@ export interface State {
   question: Question | null;
   // Problema que a pessoa precisa saber, como não conseguir salvar.
   alert: string;
+  // Última cena aplicada, até alguém mexer na luz.
+  scene: string | null;
+  recording: boolean;
   settings: "connection" | "backup" | "updates" | null;
   notice: string;
 }
@@ -62,6 +65,8 @@ const initial = (): State => ({
   canUndo: false,
   question: null,
   alert: "",
+  scene: null,
+  recording: false,
   settings: null,
   notice: "",
 });
@@ -136,17 +141,28 @@ export function undo(): void {
 // ---- Ao vivo ----
 
 let sending = false;
-export function setLive(mutate: (live: Live) => void): void {
+export function writeLive(mutate: (live: Live) => void): void {
   const live: Live = { ...state.live, devices: { ...state.live.devices }, controls: { ...state.live.controls } };
   mutate(live);
   update({ live });
   if (sending) return;
   sending = true;
-  // No máximo um envio por quadro, sempre com o valor mais novo.
-  requestAnimationFrame(() => {
+  // No máximo um envio por quadro, sempre com o valor mais novo. Um timer, porque a janela
+  // minimizada não tem quadros e a transição de uma cena precisa chegar ao fim.
+  setTimeout(() => {
     sending = false;
     void api.setLive(state.live);
-  });
+  }, 16);
+}
+
+// Mudança feita pela pessoa: se mexer em alguma luz, a cena deixa de ser a atual.
+export function setLive(mutate: (live: Live) => void): void {
+  const before = state.live;
+  writeLive(mutate);
+  const { devices, controls } = state.live;
+  const touched =
+    Object.keys(devices).some((id) => devices[id] !== before.devices[id]) || Object.keys(controls).some((id) => controls[id] !== before.controls[id]);
+  if (touched && state.scene) update({ scene: null });
 }
 
 export const selectedWith = (ability: Ability): Device[] =>
@@ -266,7 +282,7 @@ export function newDraft(kind: Kind): Draft {
 }
 
 export function startAdding(): void {
-  update({ editing: true, draft: newDraft("par") });
+  update({ editing: true, recording: false, draft: newDraft("par") });
   open({ kind: "add" });
 }
 
@@ -274,13 +290,23 @@ export function setEditing(editing: boolean): void {
   if (!editing) {
     api.makeCopy(state.show, "Ao concluir a edição").catch((error) => update({ alert: String(error) }));
   }
-  update({ editing });
+  update({ editing, recording: false });
   open(null);
 }
 
-const nameFor = (ids: string[], fallback: string): string => {
+const onlyKind = (ids: string[]): Kind | null => {
   const kinds = new Set(state.show.devices.filter((d) => ids.includes(d.id)).map((d) => d.kind));
-  return kinds.size === 1 ? KINDS[[...kinds][0]].plural : fallback;
+  return kinds.size === 1 ? [...kinds][0] : null;
+};
+
+const nameFor = (ids: string[], fallback: string): string => {
+  const kind = onlyKind(ids);
+  return kind ? KINDS[kind].plural : fallback;
+};
+
+const iconFor = (ids: string[]): ShortcutIconName | null => {
+  const kind = onlyKind(ids);
+  return kind === "other" ? null : kind;
 };
 
 // Fora de outro painel, o novo grupo já nasce com o que está selecionado.
@@ -295,7 +321,7 @@ export function newControl(fixed: boolean): void {
 
 export function newShortcut(): void {
   const devices = startingMembers();
-  const shortcut: Shortcut = { id: newId(), name: nameFor(devices, "Novo atalho"), devices, all: false };
+  const shortcut: Shortcut = { id: newId(), name: nameFor(devices, "Novo atalho"), devices, all: false, icon: iconFor(devices) };
   edit((show) => void show.shortcuts.push(shortcut));
   open({ kind: "shortcut", id: shortcut.id });
 }

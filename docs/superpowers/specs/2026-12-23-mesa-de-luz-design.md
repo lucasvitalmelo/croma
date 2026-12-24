@@ -21,7 +21,7 @@ Mais de 15 pars de LED, 4 canhões bicolores (quente e frio), 4 beams com disco 
 ### Fora desta versão
 
 - Celular e tablet (segunda versão).
-- Cenas gravadas. Só existem posições salvas de movimento.
+- Cenas parciais e sequência de cenas. A cena de palco todo entrou na 0.2.0 (seção 5).
 - Efeitos automáticos, sincronismo com música e RDM.
 - Mais de um Lumikit.
 - Pixels individuais em barras de LED: a barra inteira tem uma cor só.
@@ -98,13 +98,13 @@ As listas iniciais são sugestões e precisam ser conferidas com o manual do apa
 
 ### Regra de intensidade
 
-Nível final = intensidade do dispositivo (100% durante o Flash) × Geral. Com "Apagar tudo", é 0.
+Nível final = intensidade do dispositivo (100% durante o Flash) × Geral. Com "Apagar tudo" (Blackout), vai a 0 em 1 segundo e volta no mesmo tempo (decisão de 2026-12-24).
 
 - Se há canal Intensidade, ele recebe o nível final e as cores vão cheias.
 - Se não há, o nível final multiplica os canais de cor e de temperatura.
 - Se não há nenhum dos dois, o cadastro avisa que a intensidade não terá efeito.
 
-A fumaça ignora o Geral, mas "Apagar tudo" a interrompe.
+A fumaça ignora o Geral, mas "Apagar tudo" a interrompe na hora.
 
 ### Endereços
 
@@ -127,6 +127,14 @@ Palco e mesa ocupam 75% à esquerda; o painel de ajustes ocupa 25% à direita. N
 1. Cada fader é independente: guarda a própria posição e nunca se move sozinho (decisão de 2026-12-24).
 2. Se um dispositivo está em vários controles, vale o fader mais alto. O nível só é recalculado quando alguém move um fader: editar, desfazer ou restaurar não muda a luz.
 3. O Geral limita todas as luzes. Se todos os controles Geral forem excluídos, ele volta a 100%.
+
+### Cenas (decisão de 2026-12-24)
+
+- A cena é uma foto do palco todo: o estado de cada luz e a posição de cada fader. Geral, Blackout, Flash e fumaça ficam fora.
+- Aplicar uma cena leva os faders junto, com transição de 0 a 10 segundos. É a única exceção à regra de que o fader nunca se move sozinho.
+- O que alguém mexer durante a transição fica como a pessoa deixou; o resto segue até o fim.
+- Luz apagada troca de cor e posição antes de acender. Disco e strobo trocam na hora.
+- Grava-se no uso normal; nome, transição, ordem, regravar e excluir ficam na edição.
 
 ### Modo de edição
 

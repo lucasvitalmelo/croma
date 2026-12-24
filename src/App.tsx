@@ -3,13 +3,15 @@ import Adjust from "./components/Adjust";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Desk from "./components/Desk";
 import EditPanel from "./components/EditPanel";
+import Icon from "./components/Icon";
 import Logo from "./components/Logo";
+import Scenes, { RecordScene } from "./components/Scenes";
 import Settings from "./components/Settings";
 import Stage from "./components/Stage";
 import UpdatePanel from "./components/UpdatePanel";
 import { api, appReady } from "./lib/api";
 import type { Release } from "./lib/changelog";
-import { releaseAll, setEditing, setLive, start, undo, update, useStore } from "./lib/store";
+import { releaseAll, setEditing, start, undo, update, useStore } from "./lib/store";
 import type { UpdateStatus } from "./lib/types";
 import { markReleasesSeen, unseenReleases } from "./lib/whatsNew";
 
@@ -33,7 +35,7 @@ async function loadWithRetry(attempts = 30): Promise<void> {
 }
 
 function App(): JSX.Element {
-  const { ready, editing, live, link, canUndo, alert } = useStore();
+  const { ready, editing, recording, link, canUndo, alert } = useStore();
   const [version, setVersion] = useState("");
   const [status, setStatus] = useState<UpdateStatus>({ state: "idle" });
   const [news, setNews] = useState<Release[]>([]);
@@ -57,29 +59,41 @@ function App(): JSX.Element {
   }, []);
 
   const [linkClass, linkText] = LINK[link.state];
+  const editLabel = editing ? "Concluir edição" : "Editar";
+  const updateReady = status.state === "downloaded";
+  const settingsLabel = updateReady ? "Ajustes: atualização pronta" : "Ajustes";
   return (
     <div id="app" className={editing ? "editing cfg" : ""}>
       <header>
-        <Logo />
-        <h1>Croma</h1>
-        <span className="sp" />
-        <button id="net" className={linkClass} onClick={() => update({ settings: "connection" })}><i /><span>{linkText}</span></button>
-        <button onClick={() => update({ settings: status.state === "downloaded" ? "updates" : "backup" })}>
-          {status.state === "downloaded" ? "Ajustes: atualização pronta" : "Ajustes"}
+        <div className="side">
+          <Logo />
+          <h1>Croma</h1>
+          {editing && <b id="em">Modo de edição</b>}
+        </div>
+        <button id="net" className={linkClass} onClick={() => update({ settings: "connection" })}>
+          <Icon name={linkClass ? "link" : "unlink"} />
+          <span>{linkText}</span>
         </button>
-        {editing && <b id="em">Modo de edição</b>}
-        {editing && <button disabled={!canUndo} onClick={undo}>Desfazer</button>}
-        <button aria-pressed={editing} disabled={!ready} onClick={() => setEditing(!editing)}>{editing ? "Concluir edição" : "Editar"}</button>
-        <button id="black" aria-pressed={live.blackout} onClick={() => setLive((next) => void (next.blackout = !next.blackout))}>Apagar tudo</button>
+        <div className="side end">
+          {editing && <button className="sq" title="Desfazer" aria-label="Desfazer" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>}
+          <button className="sq" title={editLabel} aria-label={editLabel} aria-pressed={editing} disabled={!ready} onClick={() => setEditing(!editing)}>
+            <Icon name={editing ? "done" : "edit"} />
+          </button>
+          <button className="sq" title={settingsLabel} aria-label={settingsLabel} onClick={() => update({ settings: updateReady ? "updates" : "backup" })}>
+            <Icon name="settings" />
+            {updateReady && <i className="badge" />}
+          </button>
+        </div>
       </header>
       {alert && <div id="alert" role="alert">{alert}</div>}
       {ready && (
         <>
           <main>
             <Stage />
+            <Scenes />
             <Desk />
           </main>
-          <aside aria-label="Painel">{editing ? <EditPanel /> : <Adjust />}</aside>
+          <aside aria-label="Painel">{recording ? <RecordScene /> : editing ? <EditPanel /> : <Adjust />}</aside>
         </>
       )}
       <Settings

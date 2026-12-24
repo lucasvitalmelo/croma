@@ -2,9 +2,13 @@ import { useEffect, useState, type JSX } from "react";
 import { newId } from "../lib/example";
 import { CHANNELS, KINDS, addressProblem, can, clamp, css, freeAddress, levelHasEffect, moveToLine, nextNumber, place, removeDevices, spread } from "../lib/rules";
 import { ask, change, edit, groupOf, loadExample, newControl, newDraft, newShortcut, open, select, setLive, toggle, update, useStore } from "../lib/store";
-import type { Channel, Control, Device, Kind, Line, Shortcut, Show } from "../lib/types";
+import { takePhoto } from "../lib/scenes";
+import type { Channel, Control, Device, Kind, Line, Scene, Shortcut, Show } from "../lib/types";
 import ChannelList from "./ChannelList";
 import HoldButton from "./HoldButton";
+import Icon from "./Icon";
+import ShortcutIcon, { SHORTCUT_ICONS } from "./ShortcutIcon";
+import { FadeField } from "./Scenes";
 import { NumberField, SelectField, TextField } from "./fields";
 
 const OUTPUTS: [string, string][] = [["1", "Saída 1 (XLR 0)"], ["2", "Saída 2 (XLR 1)"]];
@@ -271,10 +275,21 @@ function step<T extends { id: string }>(list: T[], id: string, by: 1 | -1, same:
 
 function ShortcutPanel({ shortcut }: { shortcut: Shortcut }): JSX.Element {
   const move = (by: 1 | -1) => edit((s) => step(s.shortcuts, shortcut.id, by, () => true));
+  const setIcon = (icon: Shortcut["icon"]) =>
+    icon !== (shortcut.icon ?? null) && edit((s) => void Object.assign(s.shortcuts.find((g) => g.id === shortcut.id) ?? {}, { icon }));
   return (
     <>
       <h2>Atalho de seleção</h2>
       <TextField label="Nome" value={shortcut.name} max={16} onChange={(name) => change((s) => void Object.assign(s.shortcuts.find((g) => g.id === shortcut.id) ?? {}, { name }))} />
+      <span id="iconLabel">Ícone</span>
+      <div className="icons" role="group" aria-labelledby="iconLabel">
+        <button title="Sem ícone" aria-label="Sem ícone" aria-pressed={!shortcut.icon} onClick={() => setIcon(null)}><Icon name="none" /></button>
+        {SHORTCUT_ICONS.map(([icon, label]) => (
+          <button key={icon} title={label} aria-label={`Ícone ${label}`} aria-pressed={shortcut.icon === icon} onClick={() => setIcon(icon)}>
+            <ShortcutIcon name={icon} />
+          </button>
+        ))}
+      </div>
       {shortcut.all ? <small>Seleciona todas as luzes, inclusive as que você adicionar depois.</small> : <Members />}
       <div className="two">
         <button onClick={() => move(-1)}>Para a esquerda</button>
@@ -293,6 +308,45 @@ function ShortcutPanel({ shortcut }: { shortcut: Shortcut }): JSX.Element {
           Excluir atalho
         </button>
       )}
+      <Done />
+    </>
+  );
+}
+
+function ScenePanel({ scene }: { scene: Scene }): JSX.Element {
+  const { show, live } = useStore();
+  const set = (s: Show, patch: Partial<Scene>) => Object.assign(s.scenes.find((o) => o.id === scene.id) ?? {}, patch);
+  const move = (by: 1 | -1) => edit((s) => step(s.scenes, scene.id, by, () => true));
+  return (
+    <>
+      <h2>Cena</h2>
+      <TextField label="Nome" value={scene.name} max={16} onChange={(name) => change((s) => void set(s, { name }))} />
+      <FadeField value={scene.fade} onChange={(fade) => edit((s) => void set(s, { fade }))} />
+      <button
+        onClick={() =>
+          ask(`Regravar a cena "${scene.name}"?`, "A luz guardada nela é trocada pela que está no palco agora.", () => {
+            edit((s) => void set(s, takePhoto(show, live)));
+            update({ scene: scene.id });
+          }, "Regravar")
+        }
+      >
+        Regravar com o palco de agora
+      </button>
+      <div className="two">
+        <button onClick={() => move(-1)}>Para a esquerda</button>
+        <button onClick={() => move(1)}>Para a direita</button>
+      </div>
+      <button
+        className="del"
+        onClick={() =>
+          ask(`Excluir a cena "${scene.name}"?`, "As luzes não mudam.", () => {
+            edit((s) => void (s.scenes = s.scenes.filter((o) => o.id !== scene.id)));
+            open(null);
+          })
+        }
+      >
+        Excluir cena
+      </button>
       <Done />
     </>
   );
@@ -361,7 +415,7 @@ function Overview(): JSX.Element {
   return (
     <>
       <h2>Edição</h2>
-      <span>Toque em um dispositivo, linha, atalho ou controle para editar.</span>
+      <span>Toque em um dispositivo, linha, atalho, cena ou controle para editar.</span>
       <small>Arraste no palco vazio para selecionar vários.</small>
       <hr />
       <SelectField
@@ -417,6 +471,9 @@ function EditPanel(): JSX.Element {
   } else if (panel?.kind === "line") {
     const line = show.lines.find((l) => l.id === panel.id);
     if (line) content = <LinePanel key={line.id} line={line} />;
+  } else if (panel?.kind === "scene") {
+    const scene = show.scenes.find((s) => s.id === panel.id);
+    if (scene) content = <ScenePanel key={scene.id} scene={scene} />;
   } else if (panel) {
     const group = groupOf(show, panel);
     if (group) content = "all" in group ? <ShortcutPanel key={group.id} shortcut={group} /> : <ControlPanel key={group.id} control={group} />;

@@ -8,12 +8,31 @@ use std::time::{Duration, Instant};
 /// Sem confirmação da tela neste tempo, Flash e fumaça soltam sozinhos.
 pub const HOLD_LIMIT: Duration = Duration::from_millis(500);
 
+/// Tempo que o Blackout leva para apagar tudo ou para devolver a luz.
+pub const BLACKOUT_FADE: Duration = Duration::from_secs(1);
+
 #[derive(Default)]
 struct Inner {
     devices: Vec<Device>,
     live: LiveState,
     held_at: Option<Instant>,
     dark: bool,
+    /// Quanto o Blackout deixava passar no último quadro, e quando foi.
+    shade: Option<(f32, Instant)>,
+}
+
+impl Inner {
+    fn shade_at(&mut self, now: Instant) -> f32 {
+        let target = if self.live.blackout { 0.0 } else { 1.0 };
+        // Sem quadro anterior não há luz acesa para apagar aos poucos.
+        let shade = self.shade.map_or(target, |(shade, at)| {
+            let step =
+                now.saturating_duration_since(at).as_secs_f32() / BLACKOUT_FADE.as_secs_f32();
+            shade + (target - shade).clamp(-step, step)
+        });
+        self.shade = Some((shade, now));
+        shade
+    }
 }
 
 /// Dono do que está indo para as luzes. A tela só manda mudanças.
@@ -66,6 +85,7 @@ impl Engine {
             inner.live.identify = None;
             inner.held_at = None;
         }
+        let shade = inner.shade_at(now);
         if inner.dark {
             let live = LiveState {
                 blackout: true,
@@ -73,7 +93,7 @@ impl Engine {
             };
             return mixer::mix(&inner.devices, &live);
         }
-        mixer::mix(&inner.devices, &inner.live)
+        mixer::mix_shaded(&inner.devices, &inner.live, shade)
     }
 }
 
@@ -121,6 +141,62 @@ mod tests {
         engine.hold(["f".to_string()].into(), None);
         engine.set_live(engine.live());
         assert_eq!(engine.frames()[0][0], 255);
+    }
+
+    #[test]
+    fn blackout_apaga_e_volta_aos_poucos_mas_corta_a_fumaca() {
+        let engine = engine();
+        engine.set_devices(vec![Device {
+            id: "f".into(),
+            kind: Kind::Other,
+            label: "X1".into(),
+            output: 1,
+            address: 1,
+            channels: vec![
+                Channel::Dimmer,
+                Channel::Smoke,
+                Channel::Pan { inverted: false },
+            ],
+        }]);
+        engine.hold(["f".to_string()].into(), None);
+        let start = Instant::now();
+        let at = |ms| engine.frames_at(start + Duration::from_millis(ms))[0][..3].to_vec();
+        let blackout = |on| {
+            engine.set_live(LiveState {
+                blackout: on,
+                ..engine.live()
+            })
+        };
+        assert_eq!(at(0), [255, 255, 255]);
+        blackout(true);
+        assert_eq!(at(0), [255, 0, 255]);
+        assert_eq!(at(250), [191, 0, 255]);
+        // Mudar de ideia no meio continua de onde a luz está.
+        blackout(false);
+        assert_eq!(at(375), [223, 255, 255]);
+        blackout(true);
+        assert_eq!(at(1500), [0, 0, 255]);
+        blackout(false);
+        assert_eq!(at(2000)[0], 128);
+        assert_eq!(at(2500)[0], 255);
+    }
+
+    #[test]
+    fn abrir_com_blackout_ligado_nao_pisca() {
+        let engine = engine();
+        engine.set_live(LiveState {
+            blackout: true,
+            ..engine.live()
+        });
+        engine.set_devices(vec![Device {
+            id: "f".into(),
+            kind: Kind::Other,
+            label: "X1".into(),
+            output: 1,
+            address: 1,
+            channels: vec![Channel::Dimmer],
+        }]);
+        assert_eq!(engine.frames()[0][0], 0);
     }
 
     #[test]

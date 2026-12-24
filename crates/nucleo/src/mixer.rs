@@ -6,11 +6,8 @@ pub type Frames = [[u8; 512]; 2];
 
 pub const DARK: Frames = [[0; 512]; 2];
 
-/// Nível final das luzes. A fumaça não passa por aqui.
-pub fn light_level(id: &str, live: &LiveState) -> f32 {
-    if live.blackout {
-        return 0.0;
-    }
+/// Nível das luzes antes do Blackout. A fumaça não passa por aqui.
+fn light_level(id: &str, live: &LiveState) -> f32 {
     if let Some(identified) = &live.identify {
         return if identified == id { 1.0 } else { 0.0 };
     }
@@ -39,8 +36,14 @@ fn position(fraction: f32, inverted: bool) -> [u8; 2] {
     ((fraction * 65535.0).round() as u16).to_be_bytes()
 }
 
-fn value(channel: &Channel, device: &Device, state: &DeviceLive, live: &LiveState) -> u8 {
-    let level = light_level(&device.id, live);
+fn value(
+    channel: &Channel,
+    device: &Device,
+    state: &DeviceLive,
+    live: &LiveState,
+    shade: f32,
+) -> u8 {
+    let level = light_level(&device.id, live) * shade;
     let scale = if device.has_dimmer() { 1.0 } else { level };
     let color = |v: u8| byte(v as f32 / 255.0 * scale);
     let [r, g, b] = state.color;
@@ -74,6 +77,12 @@ fn value(channel: &Channel, device: &Device, state: &DeviceLive, live: &LiveStat
 }
 
 pub fn mix(devices: &[Device], live: &LiveState) -> Frames {
+    mix_shaded(devices, live, if live.blackout { 0.0 } else { 1.0 })
+}
+
+/// `shade` é quanto das luzes o Blackout deixa passar: 1 é tudo, 0 é nada.
+/// A fumaça não tem fade: para assim que o Blackout liga.
+pub fn mix_shaded(devices: &[Device], live: &LiveState, shade: f32) -> Frames {
     let mut frames = DARK;
     let initial = DeviceLive::default();
     for device in devices {
@@ -87,7 +96,7 @@ pub fn mix(devices: &[Device], live: &LiveState) -> Frames {
         for (offset, channel) in device.channels.iter().enumerate() {
             let slot = (device.address as usize + offset).checked_sub(1);
             if let Some(cell) = slot.and_then(|i| frame.get_mut(i)) {
-                *cell = value(channel, device, state, live);
+                *cell = value(channel, device, state, live, shade);
             }
         }
     }
